@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Inter } from "next/font/google";
 import './globals.css';
+import { GlobalHeader } from "@/components/global-header";
 
 const inter = Inter({subsets:['latin'],variable:'--font-sans'});
 
@@ -26,7 +27,8 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={inter.variable}>
-      <body className={`${inter.variable}`}>
+      <body className={`${inter.variable} bg-background`}>
+        <GlobalHeader />
         {children}
       </body>
     </html>

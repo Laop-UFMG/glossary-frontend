@@ -55,7 +55,7 @@ export default function DashboardLayout({
       <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950">
         
         {/* SIDEBAR FIXO */}
-        <aside className="w-64 fixed inset-y-0 left-0 z-50 flex flex-col border-r bg-white dark:bg-slate-900">
+        <aside className="w-64 fixed inset-y-0 left-0 z-40 flex flex-col border-r bg-white dark:bg-slate-900">
           <div className="flex h-16 items-center border-b px-6">
             <span className="text-lg font-bold">Meu Painel</span>
           </div>

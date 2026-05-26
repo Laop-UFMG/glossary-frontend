@@ -262,6 +262,16 @@ const handleOpenEdit = (entry: any) => {
               <Textarea rows={3} value={formData.transcription} onChange={(e) => setFormData({...formData, transcription: e.target.value})} />
             </div>
 
+            <div className="space-y-2 md:col-span-2">
+              <Label>Observação</Label>
+              <Textarea rows={3} value={formData.observation} onChange={(e) => setFormData({...formData, observation: e.target.value})} />
+            </div>
+
+            <div className="space-y-2 md:col-span-2">
+              <Label>Imagem (URL)</Label>
+              <Input value={formData.image} onChange={(e) => setFormData({...formData, image: e.target.value})} placeholder="https://exemplo.com/imagem.png" />
+            </div>
+
             {error && (
               <div className="md:col-span-2 flex items-center gap-2 rounded-md bg-destructive/15 p-3 text-sm text-destructive">
                 <AlertCircle className="h-4 w-4" /> <span>{error}</span>

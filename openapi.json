@@ -450,7 +450,7 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/EntrySchema"
+                                "$ref": "#/components/schemas/Body_update_entry_entries__entry_id__put"
                             }
                         }
                     }
@@ -1101,6 +1101,41 @@
                         }
                     },
                     {
+                        "name": "author_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "integer"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Author Id"
+                        }
+                    },
+                    {
+                        "name": "categories_ids",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "integer"
+                                    }
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Categories Ids"
+                        }
+                    },
+                    {
                         "name": "offset",
                         "in": "query",
                         "required": false,
@@ -1166,19 +1201,6 @@
     },
     "components": {
         "schemas": {
-            "Author": {
-                "properties": {
-                    "name": {
-                        "type": "string",
-                        "title": "Name"
-                    }
-                },
-                "type": "object",
-                "required": [
-                    "name"
-                ],
-                "title": "Author"
-            },
             "AuthorList": {
                 "properties": {
                     "authors": {
@@ -1305,18 +1327,25 @@
                 ],
                 "title": "Body_login_for_access_token_auth_token_post"
             },
-            "Category": {
+            "Body_update_entry_entries__entry_id__put": {
                 "properties": {
-                    "name": {
-                        "type": "string",
-                        "title": "Name"
+                    "entry": {
+                        "$ref": "#/components/schemas/EntrySchema"
+                    },
+                    "categories_id": {
+                        "items": {
+                            "type": "integer"
+                        },
+                        "type": "array",
+                        "title": "Categories Id"
                     }
                 },
                 "type": "object",
                 "required": [
-                    "name"
+                    "entry",
+                    "categories_id"
                 ],
-                "title": "Category"
+                "title": "Body_update_entry_entries__entry_id__put"
             },
             "CategoryList": {
                 "properties": {
@@ -1369,7 +1398,7 @@
                 "properties": {
                     "entries": {
                         "items": {
-                            "$ref": "#/components/schemas/EntrySchema"
+                            "$ref": "#/components/schemas/EntrySchemaPublic"
                         },
                         "type": "array",
                         "title": "Entries"
@@ -1506,11 +1535,11 @@
                         "title": "Image"
                     },
                     "author": {
-                        "$ref": "#/components/schemas/Author"
+                        "$ref": "#/components/schemas/AuthorSchemaPublic"
                     },
                     "categories": {
                         "items": {
-                            "$ref": "#/components/schemas/Category"
+                            "$ref": "#/components/schemas/CategorySchemaPublic"
                         },
                         "type": "array",
                         "title": "Categories"
