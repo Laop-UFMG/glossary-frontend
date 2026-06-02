@@ -1,14 +1,35 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import api from "@/services/api"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Card, CardContent } from "@/components/ui/card"
-import { Loader2, Search, ChevronDown } from "lucide-react"
+import { Loader2, Search, ChevronDown, ArrowLeft } from "lucide-react"
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem } from "@/components/ui/dropdown-menu"
+
+function normalizeText(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+}
+
+const getImageUrl = (image: any) => {
+  if (!image) return ""
+  if (typeof image === "string") return image
+  if (image.url) {
+    if (image.url.startsWith("/")) {
+      const base = api.defaults.baseURL ? api.defaults.baseURL.replace(/\/api\/?$/, "") : "http://localhost:3000"
+      return `${base}${image.url}`
+    }
+    return image.url
+  }
+  return ""
+}
 
 export default function Home() {
   const [entries, setEntries] = useState<any[]>([])
@@ -22,16 +43,28 @@ export default function Home() {
   const [selectedAuthor, setSelectedAuthor] = useState<string>("all")
   const [selectedCategories, setSelectedCategories] = useState<number[]>([])
 
+  // States and refs for intersection observer (floating back button)
+  const [showFloatingBack, setShowFloatingBack] = useState(false)
+  const [renderedEntry, setRenderedEntry] = useState<any>(null)
+  const topObserverRef = useRef<HTMLDivElement>(null)
+
+  // Sync renderedEntry with selectedEntry when truthy to preserve content during transition
+  useEffect(() => {
+    if (selectedEntry) {
+      setRenderedEntry(selectedEntry)
+    }
+  }, [selectedEntry])
+
   // Fetch authors and categories on component mount
   useEffect(() => {
     const fetchFilterData = async () => {
       try {
         const [authorsRes, categoriesRes] = await Promise.all([
-          api.get("/search/authors"),
-          api.get("/search/categories")
+          api.get("/users", { params: { 'where[roles][contains]': 'autor', limit: 100 } }),
+          api.get("/glossary-categories", { params: { limit: 100 } })
         ])
-        setAuthors(authorsRes.data.authors || [])
-        setCategories(categoriesRes.data.categories || [])
+        setAuthors(authorsRes.data.docs || [])
+        setCategories(categoriesRes.data.docs || [])
       } catch (error) {
         console.error("Erro ao carregar dados dos filtros:", error)
       }
@@ -43,23 +76,27 @@ export default function Home() {
     const fetchEntries = async () => {
       setIsLoading(true)
       try {
-        const params: any = { search }
+        const params: any = {
+          depth: 1,
+          limit: 100
+        }
         
+        if (search) {
+          params['where[titleNormalized][contains]'] = normalizeText(search)
+        }
+
         if (selectedAuthor && selectedAuthor !== "all") {
-          params.author_id = parseInt(selectedAuthor)
+          params['where[author][equals]'] = parseInt(selectedAuthor)
         }
         
         if (selectedCategories.length > 0) {
-          params.categories_ids = selectedCategories
+          selectedCategories.forEach((id, index) => {
+            params[`where[categories][in][${index}]`] = id
+          })
         }
 
-        const res = await api.get(`/search/entries`, { 
-          params,
-          paramsSerializer: {
-            indexes: null
-          }
-        })
-        setEntries(res.data.entries)
+        const res = await api.get(`/glossary-entries`, { params })
+        setEntries(res.data.docs || [])
       } catch (error) {
         console.error(error)
       } finally {
@@ -75,10 +112,35 @@ export default function Home() {
     return () => clearTimeout(timeout)
   }, [search, selectedAuthor, selectedCategories])
 
+  useEffect(() => {
+    if (!selectedEntry) {
+      setShowFloatingBack(false)
+      return
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setShowFloatingBack(!entry.isIntersecting)
+      },
+      { threshold: 0 }
+    )
+
+    const currentRef = topObserverRef.current
+    if (currentRef) {
+      observer.observe(currentRef)
+    }
+
+    return () => {
+      if (currentRef) {
+        observer.unobserve(currentRef)
+      }
+    }
+  }, [selectedEntry])
+
   return (
     <div className="flex w-full h-[calc(100vh-3.5rem)] overflow-hidden">
         {/* Sidebar */}
-        <div className="w-80 border-r flex flex-col shrink-0 bg-white z-0">
+        <div className={`w-full md:w-80 border-r flex flex-col shrink-0 bg-white z-0 ${selectedEntry ? 'hidden md:flex' : 'flex'}`}>
           <div className="p-4 flex flex-col gap-4 h-full">
             {/* Search */}
             <div className="space-y-2">
@@ -181,30 +243,46 @@ export default function Home() {
         </div>
 
         {/* Main Content Area */}
-        <div className="flex-1 overflow-y-auto bg-white p-8 md:p-12">
-          {selectedEntry ? (
-            <div className="max-w-4xl mx-auto space-y-8">
+        <div className={`
+          overflow-y-auto bg-white p-6 md:p-12
+          fixed inset-x-0 bottom-0 top-14 z-40
+          transition-transform duration-300 ease-in-out
+          md:static md:flex-1 md:z-0 md:translate-x-0 md:inset-auto md:h-auto
+          ${selectedEntry ? 'translate-x-0' : 'translate-x-full md:translate-x-0'}
+        `}>
+          {renderedEntry ? (
+            <div className="max-w-4xl mx-auto space-y-6 md:space-y-8">
+              <div ref={topObserverRef} />
+              <button 
+                onClick={() => setSelectedEntry(null)} 
+                className="md:hidden flex items-center gap-2 text-sm font-semibold text-primary/95 bg-secondary hover:bg-secondary/80 px-3 py-2 rounded-md transition-colors w-fit mb-4"
+              >
+                ← Voltar para a lista
+              </button>
+
+
+
               <div>
-                <h1 className="text-4xl font-bold mb-4">{selectedEntry.title}</h1>
+                <h1 className="text-3xl md:text-4xl font-bold mb-4">{renderedEntry.title}</h1>
                 <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground border-b pb-6">
-                  {selectedEntry.author && (
+                  {renderedEntry.author && (
                     <span className="flex items-center gap-1">
-                      <span className="font-semibold uppercase text-xs">Autor:</span> {selectedEntry.author.name}
+                      <span className="font-semibold uppercase text-xs">Autor:</span> {renderedEntry.author.name}
                     </span>
                   )}
-                  {selectedEntry.year && (
+                  {renderedEntry.year && (
                     <span className="flex items-center gap-1">
-                      <span className="font-semibold uppercase text-xs">Ano:</span> {selectedEntry.year}
+                      <span className="font-semibold uppercase text-xs">Ano:</span> {renderedEntry.year}
                     </span>
                   )}
                 </div>
               </div>
 
-              {selectedEntry.categories && selectedEntry.categories.length > 0 && (
-                <div className="flex items-start gap-4">
+              {renderedEntry.categories && renderedEntry.categories.length > 0 && (
+                <div className="flex flex-col md:flex-row items-start gap-2 md:gap-4">
                   <span className="font-semibold text-sm uppercase text-muted-foreground mt-1 w-24 shrink-0">Categorias</span>
                   <div className="flex flex-wrap gap-2">
-                    {selectedEntry.categories.map((cat: any) => (
+                    {renderedEntry.categories.map((cat: any) => (
                       <span key={cat.id} className="bg-secondary text-secondary-foreground px-2.5 py-0.5 rounded text-xs font-medium">
                         {cat.name}
                       </span>
@@ -213,47 +291,47 @@ export default function Home() {
                 </div>
               )}
 
-              {selectedEntry.reference && (
-                <div className="flex items-start gap-4">
+              {renderedEntry.reference && (
+                <div className="flex flex-col md:flex-row items-start gap-2 md:gap-4">
                   <span className="font-semibold text-sm uppercase text-muted-foreground w-24 shrink-0">Referência</span>
-                  <p className="text-sm flex-1">{selectedEntry.reference}</p>
+                  <p className="text-sm flex-1 leading-relaxed">{renderedEntry.reference}</p>
                 </div>
               )}
 
-              {selectedEntry.definition && (
-                <div className="flex items-start gap-4">
+              {renderedEntry.definition && (
+                <div className="flex flex-col md:flex-row items-start gap-2 md:gap-4">
                   <span className="font-semibold text-sm uppercase text-muted-foreground w-24 shrink-0 mt-1">Definição</span>
-                  <p className="whitespace-pre-wrap text-foreground/90 flex-1 leading-relaxed text-lg">
-                    {selectedEntry.definition}
+                  <p className="whitespace-pre-wrap text-foreground/90 flex-1 leading-relaxed text-base md:text-lg">
+                    {renderedEntry.definition}
                   </p>
                 </div>
               )}
 
-              {selectedEntry.transcription && (
-                <div className="flex items-start gap-4">
+              {renderedEntry.transcription && (
+                <div className="flex flex-col md:flex-row items-start gap-2 md:gap-4">
                   <span className="font-semibold text-sm uppercase text-muted-foreground w-24 shrink-0 mt-1">Transcrição</span>
                   <p className="whitespace-pre-wrap text-foreground/80 flex-1 leading-relaxed italic border-l-2 pl-4 border-muted">
-                    {selectedEntry.transcription}
+                    {renderedEntry.transcription}
                   </p>
                 </div>
               )}
 
-              {selectedEntry.observation && (
-                <div className="flex items-start gap-4">
+              {renderedEntry.observation && (
+                <div className="flex flex-col md:flex-row items-start gap-2 md:gap-4">
                   <span className="font-semibold text-sm uppercase text-muted-foreground w-24 shrink-0 mt-1">Observação</span>
                   <p className="whitespace-pre-wrap text-foreground/80 flex-1 leading-relaxed text-sm bg-muted/30 p-4 rounded-md">
-                    {selectedEntry.observation}
+                    {renderedEntry.observation}
                   </p>
                 </div>
               )}
 
-              {selectedEntry.image && (
-                <div className="flex items-start gap-4 pt-4">
+              {renderedEntry.image && (
+                <div className="flex flex-col md:flex-row items-start gap-2 md:gap-4 pt-4">
                   <span className="font-semibold text-sm uppercase text-muted-foreground w-24 shrink-0">Imagem</span>
                   <div className="flex-1">
                     <img 
-                      src={selectedEntry.image} 
-                      alt={selectedEntry.title}
+                      src={getImageUrl(renderedEntry.image)} 
+                      alt={renderedEntry.title}
                       className="max-w-md w-full rounded-md border shadow-sm"
                     />
                   </div>
@@ -261,11 +339,23 @@ export default function Home() {
               )}
             </div>
           ) : (
-            <div className="h-full flex items-center justify-center text-muted-foreground">
+            <div className="h-full flex items-center justify-center text-muted-foreground text-center p-4">
               Selecione uma entrada na lista ao lado para ver os detalhes.
             </div>
           )}
         </div>
+
+        {/* Botão Flutuante (FAB) para Mobile colocado fora do container de scroll para fixar na viewport */}
+        <button
+          onClick={() => setSelectedEntry(null)}
+          className={`md:hidden fixed bottom-4 right-4 z-50 flex items-center gap-2 text-sm font-semibold text-primary/95 bg-secondary hover:bg-secondary/80 px-4 py-3 rounded-md shadow-2xl border border-muted transition-all duration-300 ease-out active:scale-95 ${
+            showFloatingBack && selectedEntry
+              ? 'opacity-100 translate-y-0 scale-100 pointer-events-auto' 
+              : 'opacity-0 translate-y-4 scale-95 pointer-events-none'
+          }`}
+        >
+          ← Voltar para a lista
+        </button>
     </div>
   )
 }
